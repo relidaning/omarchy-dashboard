@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "lidaning.dashboard",
+  "name": "Workspace Dashboard",
+  "version": "1.0.0",
+  "author": "lidaning",
+  "description": "A desktop clock and resource charts on workspace 1, with an on-demand overlay.",
+  "kinds": ["service"],
+  "entryPoints": { "service": "Service.qml" }
+}
