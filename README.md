@@ -5,6 +5,8 @@ The dashboard stays on workspace 1. Open an overlay on the focused workspace wit
 `omarchy-shell dotfiles.dashboard open`. Press Escape or run
 `omarchy-shell dotfiles.dashboard hide` to close it.
 
+![Workspace Dashboard showing the clock, top threads and live system charts](preview.png)
+
 ## Install
 
 Requires Omarchy Shell with service plugin support, Git and Python 3 with SQLite.
@@ -61,3 +63,7 @@ Local history remains until you remove the omarchy-dashboard state directory.
 ## Test
 
 Run `node tests/dashboard.mjs` and `python3 -B tests/test_dashboard.py`.
+
+## License
+
+[MIT](LICENSE)
