@@ -133,6 +133,26 @@ class DashboardTests(unittest.TestCase):
             self.assertEqual(rows[0]["rss_kib"], 123)
             self.assertEqual(rows[0]["cpu"], 0)
 
+    def test_thread_history(self):
+        now = 1_800_000_000_000
+        row = dict(pid=7, process_name="<app>", tid=9, name="worker's thread",
+                   rss_kib=123, cpu=2.5)
+        snapshot = {"cpu": 15, "top_threads": [row] * 6}
+        stats = sample.SamplerStats("charts")
+        with tempfile.TemporaryDirectory() as root, patch.dict("os.environ", {"XDG_STATE_HOME": root}):
+            sample.History(0, stats).update(now, snapshot)
+            self.assertFalse((Path(root) / "omarchy-dashboard/metrics.db").exists())
+            with contextlib.closing(sample.History(1, stats)) as db:
+                db.update(now - 86_401_000, snapshot)
+            with contextlib.closing(sample.History(1, stats)) as db:
+                db.update(now, snapshot)
+                db.update(now, snapshot)
+                rows = db.db.execute("SELECT * FROM thread_samples ORDER BY rank").fetchall()
+                self.assertEqual(len(rows), 5)
+                self.assertEqual(rows[0], (now, 1, 7, "<app>", 9, "worker's thread", 123, None, 2.5))
+                self.assertEqual(db.update(now)[0]["cpu"], 15)
+                self.assertNotIn("top_threads", db.update(now)[0])
+
     def test_history(self):
         with tempfile.TemporaryDirectory() as root, patch.dict("os.environ", {"XDG_STATE_HOME": root}):
             path = Path(root) / "omarchy-dashboard/metrics.db"

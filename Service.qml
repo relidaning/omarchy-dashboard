@@ -29,7 +29,9 @@ Scope {
     property bool settingsLoaded: false
     property bool newsEnabled: false
     property bool historyError: false
-    readonly property string sampledMetrics: settings.metrics.slice().sort().join(",")
+    readonly property bool recordThreads: settingsLoaded && settings.historyDays > 0
+    readonly property string sampledMetrics: settings.metrics.slice().sort()
+        .concat(recordThreads ? ["top_threads"] : []).join(",")
     readonly property int sampleLimit: 1 + Math.max(...Settings.ranges) * 30
     property var history: []
     readonly property string samplerArgs: settingsLoaded && sampledMetrics
@@ -40,7 +42,7 @@ Scope {
     }
     readonly property bool watchingThreads: desktops.instances.some(panel => panel.visible)
         || overlays.instances.some(panel => panel.visible)
-    onWatchingThreadsChanged: if (!watchingThreads) topThreads = []
+    onWatchingThreadsChanged: if (!watchingThreads && !recordThreads) topThreads = []
     property var topThreads: []
     readonly property string runtime: Quickshell.env("XDG_RUNTIME_DIR")
     property var placement: []
@@ -99,8 +101,9 @@ Scope {
             return
         }
         if (Array.isArray(sample?.top_threads)) {
-            if (watchingThreads) topThreads = sample.top_threads.slice(0, 5)
-            return
+            if (recordThreads || watchingThreads) topThreads = sample.top_threads.slice(0, 5)
+            // The initial thread-only reading has no chart values yet.
+            if (!Number.isSafeInteger(sample.time)) return
         }
         if (Array.isArray(sample?.history)) {
             const recent = sample.history.slice(-sampleLimit)
@@ -167,7 +170,7 @@ Scope {
     Process {
         command: ["/usr/bin/python3", "-I", "-u", Quickshell.env("HOME") +
                   "/.config/omarchy/plugins/lidaning.dashboard/sample.py", "top_threads"]
-        running: root.watchingThreads
+        running: root.settingsLoaded && !root.recordThreads && root.watchingThreads
         stdout: SplitParser {
             onRead: line => root.acceptSample(line)
         }

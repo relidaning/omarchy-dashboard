@@ -290,7 +290,7 @@ def byte_rate(previous, current, elapsed, direction):
     return sum(deltas) / elapsed if deltas and min(deltas) >= 0 else None
 
 
-# One row per snapshot. Only these numeric columns can reach disk.
+# Chart history contains only numeric measurements. Thread identities live separately.
 METRICS = ("cpu", "memory", "storage", "battery", "swap", "io_wait",
            "net_rx", "net_tx", "cpu_temp", "ssd_temp", "amd_gpu",
            "amd_temp", "nvidia_gpu", "nvidia_temp", "cpu_clock", "battery_draw",
@@ -319,8 +319,18 @@ class History:
         self.db = sqlite3.connect(path, timeout=0.1)
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA synchronous=NORMAL")
+        self.db.execute("PRAGMA foreign_keys=ON")
         columns = ", ".join(name + " REAL" for name in METRICS)
         self.db.execute(f"CREATE TABLE IF NOT EXISTS samples (ts_ms INTEGER PRIMARY KEY, {columns})")
+        self.db.execute("""
+            CREATE TABLE IF NOT EXISTS thread_samples (
+                ts_ms INTEGER NOT NULL, rank INTEGER NOT NULL,
+                pid INTEGER, process_name TEXT, tid INTEGER, thread_name TEXT,
+                rss_kib INTEGER, pss_kib INTEGER, cpu REAL,
+                PRIMARY KEY (ts_ms, rank),
+                FOREIGN KEY (ts_ms) REFERENCES samples(ts_ms) ON DELETE CASCADE
+            ) WITHOUT ROWID
+        """)
         existing = {row[1] for row in self.db.execute("PRAGMA table_info(samples)")}
         # Preserve old readings and leave newly introduced measurements NULL.
         if not existing.issuperset(METRICS):
@@ -345,10 +355,19 @@ class History:
                 return [dict(zip(("time", *METRICS), row)) for row in rows][::-1]
             with self.db:
                 values = [snapshot.get(key) for key in METRICS]
-                self.db.execute(
+                inserted = self.db.execute(
                     f"INSERT INTO samples (ts_ms, {', '.join(METRICS)}) "
                     f"VALUES (?, {', '.join('?' for _ in METRICS)}) ON CONFLICT(ts_ms) DO NOTHING",
                     [timestamp, *values])
+                if inserted.rowcount and snapshot.get("top_threads"):
+                    self.db.executemany(
+                        "INSERT INTO thread_samples "
+                        "(ts_ms, rank, pid, process_name, tid, thread_name, rss_kib, pss_kib, cpu) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        [(timestamp, rank, row["pid"], row["process_name"], row["tid"], row["name"],
+                          row["rss_kib"], row.get("pss_kib"), row["cpu"])
+                         for rank, row in enumerate(snapshot["top_threads"][:5], 1)
+                         if isinstance(row, dict)])
                 if now >= self.prune_at:
                     # Bound cleanup work even after a long shutdown or retention change.
                     removed = self.db.execute(
@@ -394,7 +413,7 @@ def main(selected, stats, history):
     previous_time = time.monotonic()
     previous_threads = read(memory_thread_ticks) if watch_threads else None
     if watch_threads:
-        # The process starts on demand. Show RSS while CPU deltas warm up.
+        # Show RSS while CPU deltas warm up.
         rows = memory_ranked_threads(None, previous_threads, 0, ticks_per_second)
         print(json.dumps({"top_threads": rows}), flush=True)
         stats.record(previous_time)
@@ -451,7 +470,7 @@ def main(selected, stats, history):
                 snapshot["nvidia_temp"] = nvidia_temp
 
         previous_time = now
-        if not watch_threads:
+        if history.days or not watch_threads:
             timestamp = time.time_ns() // 1_000_000
             history.update(timestamp, snapshot)
             snapshot["time"] = timestamp
@@ -564,7 +583,6 @@ if __name__ == "__main__":
         if not 0 <= args.history_days <= 365:
             parser.error("--history-days must be between 0 and 365")
         selected = set(args.metrics)
-        with SamplerStats("threads" if "top_threads" in selected else "charts") as stats:
-            days = 0 if "top_threads" in selected else args.history_days
-            with closing(History(days, stats)) as history:
+        with SamplerStats("threads" if selected == {"top_threads"} else "charts") as stats:
+            with closing(History(args.history_days, stats)) as history:
                 main(selected, stats, history)

@@ -40,8 +40,9 @@ Click a chart’s time label to cycle through 1, 2, 5 and 15 minutes. Hover over
 trace to inspect a sample. Wider charts show the mean and peak of available
 readings. Selected charts sample every two seconds, including while hidden.
 The dashboard restores up to 15 minutes on startup. Missing readings leave
-gaps. The live thread list scans processes only while a dashboard is visible.
-Process and thread names are excluded from chart history.
+gaps. With history enabled, the dashboard also samples the top processes
+and their busiest sampled threads every two seconds while hidden.
+With history disabled, process scans run only while the dashboard is visible.
 Each full scan checks up to 2,048 /proc entries, keeps the 8 highest-RSS
 candidates and samples up to 64 threads per candidate. On busy systems,
 processes or threads beyond these limits may be missing from the rankings.
@@ -51,6 +52,14 @@ The sampler writes one row per snapshot to the SQLite `samples` table in
 `~/.local/state/omarchy-dashboard/metrics.db` (under `$XDG_STATE_HOME` if set).
 The dashboard’s `historyDays` setting defaults to 30. Use 1–365 days or set it
 to 0 to stop recording and reading history. Disabling leaves the file intact.
+The local `thread_samples` table holds up to five rows per snapshot. Join on
+`ts_ms` to match chart readings. Each row includes rank, PID, process name,
+TID, thread name, RSS in KiB, PSS in KiB when available, and thread CPU
+percentage (100% represents one core). Names can reveal application activity.
+No command lines are collected. At five rows every two seconds, 30 days of
+continuous recording can store up to 6.48 million thread rows.
+Both tables share the same retention period.
+
 During recording, the sampler periodically deletes older rows, so back up
 the database before reducing retention. SQLite can reuse the freed space.
 If writes fail, live charts continue and the sampler retries after 30 seconds.
