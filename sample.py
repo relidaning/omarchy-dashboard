@@ -1,5 +1,7 @@
 """Read selected local metrics and publish snapshots every two seconds."""
 
+import heapq
+from itertools import islice
 import json
 import os
 from pathlib import Path
@@ -32,10 +34,15 @@ def cpu_usage(previous, current):
             100 * wait / elapsed if 0 <= wait <= elapsed else None)
 
 
+MAX_PROC_ENTRIES = 2048
+MAX_CANDIDATES = 16
+MAX_THREADS_PER_PROCESS = 128
+
+
 def process_memory(process):
     # Only decode the name for the handful of processes that make the list.
     with open(process / "status", "rb") as status:
-        data = status.read()
+        data = status.read(4096)
     _, sep, rss = data.partition(b"\nVmRSS:")
     if sep:
         return int(rss.split(None, 1)[0]), data.partition(b"\n")[0].partition(b":")[2]
@@ -53,26 +60,34 @@ def task_ticks(task):
 
 def process_thread_ticks(process):
     threads = {}
-    for task in (process / "task").iterdir():
-        stat = read(task_ticks, task)
-        if stat is not None:
-            key, sample = stat
-            threads[key] = sample
+    with os.scandir(process / "task") as entries:
+        for entry in islice(entries, MAX_THREADS_PER_PROCESS):
+            task = process / "task" / entry.name
+            stat = read(task_ticks, task)
+            if stat is not None:
+                key, sample = stat
+                threads[key] = sample
     return threads
 
 
 def memory_thread_ticks():
-    processes = []
-    for process in Path("/proc").iterdir():
-        if not process.name.isdecimal():
-            continue
-        memory = read(process_memory, process)
-        if memory is not None and memory[0] > 0:
-            rss_kib, name = memory
-            processes.append((rss_kib, int(process.name), name, process))
+    # scandir streams entries even on Python versions where iterdir builds a list.
+    proc = Path("/proc")
 
+    def candidates():
+        with os.scandir(proc) as entries:
+            for entry in islice(entries, MAX_PROC_ENTRIES):
+                if not entry.name.isdecimal():
+                    continue
+                process = proc / entry.name
+                memory = read(process_memory, process)
+                if memory is not None and memory[0] > 0:
+                    rss_kib, name = memory
+                    yield rss_kib, int(entry.name), name, process
+
+    processes = heapq.nsmallest(MAX_CANDIDATES, candidates(), key=lambda row: (-row[0], row[1]))
     snapshot = {}
-    for rss_kib, pid, name, process in sorted(processes, key=lambda entry: (-entry[0], entry[1])):
+    for rss_kib, pid, name, process in processes:
         threads = read(process_thread_ticks, process)
         if threads:
             snapshot[pid] = (rss_kib, " ".join(name.decode(errors="replace").split()), threads)

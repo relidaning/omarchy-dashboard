@@ -170,6 +170,7 @@ Item {
 
                             Label {
                                 id: processLabel
+                                textFormat: Text.PlainText
                                 Layout.fillWidth: true
                                 text: threadRow.thread.process_name ?? ""
                                 elide: Text.ElideRight
@@ -180,6 +181,7 @@ Item {
 
                             Label {
                                 id: threadLabel
+                                textFormat: Text.PlainText
                                 Layout.fillWidth: true
                                 text: {
                                     const thread = threadRow.thread
@@ -198,6 +200,7 @@ Item {
                                 visible: identityHover.hovered && (processLabel.truncated || threadLabel.truncated)
                                 delay: 500
                                 contentItem: Label {
+                                    textFormat: Text.PlainText
                                     text: processLabel.text + "\n" + threadLabel.text
                                     font.pixelSize: 12
                                 }

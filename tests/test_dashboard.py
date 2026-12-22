@@ -94,6 +94,31 @@ class DashboardTests(unittest.TestCase):
                     self.assertEqual(last["wifi_signal"], -51)
                     self.assertEqual(last["fan2"], 1250)
 
+    def test_scan_limits(self):
+        with tempfile.TemporaryDirectory() as root:
+            proc = Path(root)
+            for pid in range(10, 20):
+                process = proc / str(pid)
+                for tid in range(6):
+                    (process / "task" / str(tid)).mkdir(parents=True)
+                (process / "smaps_rollup").write_text("Pss: 100 kB\n")
+            with (patch.object(sample, "Path", return_value=proc),
+                  patch.object(sample, "MAX_PROC_ENTRIES", 7),
+                  patch.object(sample, "MAX_CANDIDATES", 3),
+                  patch.object(sample, "MAX_THREADS_PER_PROCESS", 2),
+                  patch.object(sample, "process_memory", return_value=(100, b"name")) as memory,
+                  patch.object(sample, "task_ticks", side_effect=lambda t: ((int(t.name), 1), ("t", 0))) as ticks):
+                snapshot = sample.memory_thread_ticks()
+            self.assertEqual(memory.call_count, 7)
+            self.assertEqual(ticks.call_count, 6)
+            self.assertEqual(list(snapshot), sorted(int(call.args[0].name) for call in memory.call_args_list)[:3])
+            self.assertTrue(all(len(row[2]) == 2 for row in snapshot.values()))
+
+    def test_identity_plain_text(self):
+        qml = path.with_name("ThreadList.qml").read_text()
+        for marker in ("id: processLabel", "id: threadLabel", "contentItem: Label {"):
+            self.assertIn("textFormat: Text.PlainText", qml.split(marker, 1)[1].split("}", 1)[0])
+
     def test_thread_snapshot(self):
         with tempfile.TemporaryDirectory() as root:
             process = Path(root) / "1"

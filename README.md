@@ -14,11 +14,9 @@ Available metrics depend on Linux kernel interfaces and hardware. NVIDIA reading
 use nvidia-smi. The news tile appears only when lidaning.news is enabled.
 
 ```sh
-git clone https://github.com/relidaning/omarchy-dashboard.git ~/.config/omarchy/plugins/lidaning.dashboard
-omarchy-shell shell rescanPlugins
+omarchy plugin add https://github.com/relidaning/omarchy-dashboard.git --enable
 ```
 
-Enable Workspace Dashboard in the shell plugin settings.
 If you already manage this directory with dotfiles, use just one installation.
 
 ## Customize
@@ -43,6 +41,9 @@ trace to inspect a sample. Wider charts show the mean and peak of available
 readings. Selected charts sample every two seconds, including while hidden.
 The dashboard restores up to 15 minutes on startup. Missing readings leave
 gaps. The thread list scans processes only while a dashboard is visible.
+Each full scan checks up to 2,048 /proc entries, keeps the 16 highest-RSS
+candidates and samples up to 128 threads per candidate. On busy systems,
+processes or threads beyond these limits may be missing from the rankings.
 
 ### Local metric history
 The sampler writes one row per snapshot to the SQLite `samples` table in
