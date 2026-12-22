@@ -35,8 +35,8 @@ def cpu_usage(previous, current):
 
 
 MAX_PROC_ENTRIES = 2048
-MAX_CANDIDATES = 16
-MAX_THREADS_PER_PROCESS = 128
+MAX_CANDIDATES = 8
+MAX_THREADS_PER_PROCESS = 64
 
 
 def process_memory(process):

@@ -40,9 +40,10 @@ Click a chart’s time label to cycle through 1, 2, 5 and 15 minutes. Hover over
 trace to inspect a sample. Wider charts show the mean and peak of available
 readings. Selected charts sample every two seconds, including while hidden.
 The dashboard restores up to 15 minutes on startup. Missing readings leave
-gaps. The thread list scans processes only while a dashboard is visible.
-Each full scan checks up to 2,048 /proc entries, keeps the 16 highest-RSS
-candidates and samples up to 128 threads per candidate. On busy systems,
+gaps. The live thread list scans processes only while a dashboard is visible.
+Process and thread names are excluded from chart history.
+Each full scan checks up to 2,048 /proc entries, keeps the 8 highest-RSS
+candidates and samples up to 64 threads per candidate. On busy systems,
 processes or threads beyond these limits may be missing from the rankings.
 
 ### Local metric history
